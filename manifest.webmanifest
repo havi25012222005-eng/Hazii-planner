@@ -1,0 +1,16 @@
+{
+  "name": "Hazii Planner",
+  "short_name": "Hazii",
+  "description": "Calendar, to-do list, study tracker and diary",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FDFBF6",
+  "theme_color": "#FDFBF6",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
