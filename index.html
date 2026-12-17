@@ -887,7 +887,6 @@ function authError(e){
 function syncPanel(){
   if (!backend) return h('div', {}, h('label', {}, 'Cloud sync is not set up yet. Add your Firebase config to firebase-config.js (see README) to sign in and sync your phone and laptop.'));
   if (sync.user){
-    const name = h('input', {type:'text', placeholder:'Your name', value:S.prefs.name || ''});
     const msg = h('div', {className:'msg'}, statusText());
     let armed = false;
     const out = h('button', {className:'btn l', onclick: async () => {
@@ -900,7 +899,6 @@ function syncPanel(){
     }}, 'Sign out');
     return h('div', {},
       h('label', {}, 'Signed in as ' + sync.user.email),
-      h('div', {className:'add', style:'margin-top:4px'}, name, h('button', {className:'btn', onclick(){ S.prefs.name = name.value.trim(); save(); render(); msg.textContent = 'Name saved ✓'; }}, 'Save')),
       msg, h('div', {className:'f', style:'margin-top:8px'}, out));
   }
   const email = h('input', {type:'email', placeholder:'Email', autocomplete:'email'});
@@ -925,9 +923,18 @@ function syncPanel(){
       catch (e) { msg.textContent = authError(e); }
     }}, 'Forgot password?'));
 }
+function namePanel(){
+  const name = h('input', {type:'text', placeholder:'Hazii', value:S.prefs.name || '', maxLength:24});
+  const msg = h('div', {className:'msg'});
+  const saveName = () => { S.prefs.name = name.value.trim(); save(); render(); msg.textContent = 'Saved ✓'; };
+  name.onkeydown = e => { if (e.key === 'Enter') saveName(); };
+  return h('div', {}, h('label', {}, 'The name shown at the top of the app. Leave empty to use the default.'),
+    h('div', {className:'add', style:'margin-top:4px'}, name, h('button', {className:'btn', onclick:saveName}, 'Save')), msg);
+}
 function settings(){
   sheet(h('h3', {}, 'Settings'),
-    h('label', {style:'font-weight:600;color:var(--forest);font-size:13px'}, '👤 Account & sync'), syncPanel(),
+    h('label', {style:'font-weight:600;color:var(--forest);font-size:13px'}, '✏️ Your name'), namePanel(),
+    h('label', {style:'font-weight:600;color:var(--forest);font-size:13px;margin-top:18px'}, '👤 Account & sync'), syncPanel(),
     h('label', {style:'font-weight:600;color:var(--forest);font-size:13px;margin-top:18px'}, '🔔 Notifications & alarms'), notifPanel(),
     h('label', {style:'font-weight:600;color:var(--forest);font-size:13px;margin-top:18px'}, '🎨 Appearance'), themePanel(),
     ...backupParts());
