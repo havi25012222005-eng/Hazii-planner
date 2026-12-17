@@ -42,3 +42,9 @@ Data is still saved on the device first, so the app keeps working offline and sy
 - **Accounts:** open ⚙ Settings → create an account (email + password, optional name). Each account has its own private data, synced across devices. Signing out clears the data from that device only.
 - **Themes:** ⚙ Settings → Appearance. Matcha Strawberry, Lavender Milk, Ocean Breeze, Peach Sunset, Cocoa Café, Midnight Berry. Your choice is saved to your account.
 - **Gym tab:** weekly workout plan and exercise log, steps, cardio minutes, meals (kcal and protein), daily goals and a 7-day chart. Steps are typed in manually; a web app cannot read the phone pedometer.
+
+## Mailbox, reminders and alarms
+
+- **Diary tab → Letters:** write a letter to your future self and pick a delivery date (e.g. end of next year). It stays sealed until that day, then you can open it. Letters sync with your account.
+- **Reminders:** every event can ring at its start or 5 min to 1 day before. An alarm screen with sound and vibration appears (Snooze 5 min or Dismiss). Settings → Notifications & alarms lets you allow notifications, mute the sound and test the alarm.
+- **Add to phone calendar:** event and letter dates can be exported as .ics with a built-in alert, so your phone rings even when the app is closed.

@@ -118,6 +118,12 @@ label{font-size:12px;color:var(--olive);display:block;margin-bottom:3px}
 .banner .em{font-size:64px;line-height:1}
 .banner .q{font-family:Georgia,serif;font-style:italic;font-size:17px}
 select{font:inherit}
+.alarmov{position:fixed;inset:0;z-index:40;background:rgba(40,30,30,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.alarm{background:var(--card);color:var(--ink);border-radius:24px;padding:24px 20px;width:100%;max-width:340px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.alarm .bell{font-size:56px;line-height:1;animation:ring .6s ease-in-out infinite}
+.alarm h3{margin:10px 0 4px;color:var(--forest)}
+.alarm p{margin:0 0 16px;color:var(--ink)}
+@keyframes ring{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
 /* ---------- laptop / wide screens ---------- */
 @media (min-width:900px){
   #app{max-width:1400px;padding:28px 36px 48px 124px}
@@ -196,7 +202,7 @@ function applyTheme(id){
   [t.v.rose, t.v.pink, t.v.blush, t.v.forest, t.v.olive, t.v.sage, t.v.cream].forEach(bg => COLORS.push({bg, fg: fgFor(bg)}));
 }
 function defaultPrefs(){
-  return {theme:'matcha', name:'', stepGoal:8000, cardioGoal:30, kcalGoal:2000, plan:{0:'', 1:'', 2:'', 3:'', 4:'', 5:'', 6:''}};
+  return {theme:'matcha', name:'', stepGoal:8000, cardioGoal:30, kcalGoal:2000, sound:true, plan:{0:'', 1:'', 2:'', 3:'', 4:'', 5:'', 6:''}};
 }
 function brandName(){
   return S.prefs.name || (sync.user && sync.user.email ? sync.user.email.split('@')[0] : 'Hazii');
@@ -224,6 +230,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 if (!S || typeof S !== 'object') S = {};
 S.events = S.events || []; S.days = S.days || []; if (Array.isArray(S.days)) S.days = {};
 S.timer = S.timer || null;
+S.letters = S.letters || [];
 S.prefs = Object.assign(defaultPrefs(), S.prefs || {});
 S.prefs.plan = Object.assign(defaultPrefs().plan, S.prefs.plan || {});
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -253,7 +260,7 @@ function h(tag, props, ...kids){
 /* ---------- main frame ---------- */
 function render(){
   const app = document.getElementById('app');
-  const view = tab === 'cal' ? calView() : tab === 'todo' ? todoView() : tab === 'study' ? studyView() : tab === 'gym' ? gymView() : diaryView();
+  const view = tab === 'cal' ? calView() : tab === 'todo' ? todoView() : tab === 'study' ? studyView() : tab === 'gym' ? gymView() : mailboxView();
   app.replaceChildren(
     h('div', {className:'top'},
       h('div', {className:'brand'}, h('div', {className:'logo'}, brandName()), h('div', {className:'syncstat'}, statusText())),
@@ -325,6 +332,8 @@ function eventSheet(ev){
   const start = h('input', {type:'time', value:e.start});
   const end = h('input', {type:'time', value:e.end});
   let color = e.color;
+  const remind = h('select', {}, REMIND.map(([v, l]) => h('option', {value:v}, l)));
+  remind.value = ev ? (e.remind === undefined || e.remind === null ? '' : String(e.remind)) : '10';
   const sw = h('div', {className:'sw'});
   const drawSw = () => sw.replaceChildren(...COLORS.map((c,i) => h('button', {className: i === color ? 'on' : '', style:`background:${c.bg}`, onclick(){ color = i; drawSw(); }})));
   drawSw();
@@ -333,12 +342,14 @@ function eventSheet(ev){
     h('div', {style:'margin-bottom:10px'}, title),
     h('div', {className:'f'}, h('div', {}, h('label', {}, 'Date'), date)),
     h('div', {className:'f'}, h('div', {}, h('label', {}, 'Start'), start), h('div', {}, h('label', {}, 'End'), end)),
-    h('label', {}, 'Color'), sw, msg,
+    h('label', {}, '🔔 Reminder'), remind,
+    h('label', {style:'margin-top:8px'}, 'Color'), sw, msg,
+    ev ? h('button', {className:'btn l', style:'width:100%;margin:8px 0', onclick(){ downloadIcs([eventIcs(ev)], 'event.ics'); }}, '📲 Add to phone calendar (reliable alert)') : null,
     h('div', {className:'f'},
       ev ? h('button', {className:'btn l', onclick(){ S.events = S.events.filter(x => x.id !== ev.id); save(); closeSheet(); render(); }}, 'Delete') : null,
       h('button', {className:'btn', onclick(){
         if (!title.value.trim() || !date.value || !start.value || !end.value){ msg.textContent = 'Please fill in the title, date and times.'; return; }
-        const data = {title:title.value.trim(), date:date.value, start:start.value, end: end.value < start.value ? start.value : end.value, color};
+        const data = {title:title.value.trim(), date:date.value, start:start.value, end: end.value < start.value ? start.value : end.value, color, remind: remind.value === '' ? null : Number(remind.value)};
         if (ev) Object.assign(ev, data); else S.events.push(Object.assign({id:uid()}, data));
         sel = data.date; cursor = parse(sel); cursor.setDate(1);
         save(); closeSheet(); render();
@@ -431,6 +442,180 @@ function diaryView(){
         h('b', {}, (S.days[k].mood ? MOODS[S.days[k].mood-1] + ' ' : '') + label(k)), h('div', {}, S.days[k].diary.slice(0,70) + (S.days[k].diary.length > 70 ? '…' : ''))))) : null);
 }
 
+/* ---------- Mailbox (diary + letters to future me) ---------- */
+let diarySec = 'diary';
+const daysUntil = k => Math.round((parse(k) - parse(today)) / 864e5);
+const isDelivered = l => l.to <= today;
+const longDate = k => { const d = parse(k); return DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); };
+function plusDate(kind){
+  const d = parse(today);
+  if (kind === 'm1') d.setMonth(d.getMonth() + 1);
+  else if (kind === 'm6') d.setMonth(d.getMonth() + 6);
+  else if (kind === 'y1') d.setFullYear(d.getFullYear() + 1);
+  else if (kind === 'eoy') return (d.getFullYear() + 1) + '-12-31';
+  return fmt(d);
+}
+function mailboxView(){
+  const delivered = S.letters.filter(l => isDelivered(l) && !l.opened).length;
+  const seg = h('div', {className:'seg', style:'margin:0 0 10px'},
+    h('button', {className: diarySec === 'diary' ? 'on' : '', onclick(){ diarySec = 'diary'; render(); }}, '📖 Daily diary'),
+    h('button', {className: diarySec === 'mail' ? 'on' : '', onclick(){ diarySec = 'mail'; render(); }}, '💌 Letters' + (delivered ? ' (' + delivered + ' new)' : '')));
+  return diarySec === 'diary' ? h('div', {}, h('div', {className:'page', style:'display:block;padding-bottom:0'}, seg), diaryView()) : h('div', {className:'page'}, seg, lettersView());
+}
+function lettersView(){
+  const title = h('input', {type:'text', placeholder:'Title (optional)'});
+  const text = h('textarea', {placeholder:'Dear future me,\n\n…', style:'min-height:140px'});
+  const to = h('input', {type:'date', min:shift(today, 1), value:plusDate('eoy')});
+  const msg = h('div', {className:'msg'});
+  const chips = h('div', {className:'f', style:'flex-wrap:wrap;gap:6px;margin:6px 0'}, [['m1','+1 month'],['m6','+6 months'],['y1','+1 year'],['eoy','End of next year']].map(([k, l]) =>
+    h('button', {className:'btn l', style:'flex:0 0 auto;padding:6px 12px;font-size:13px', onclick(){ to.value = plusDate(k); }}, l)));
+  const compose = h('div', {className:'card'}, h('h3', {}, '✍️ Write to future you'),
+    h('div', {style:'margin-bottom:8px'}, title), text,
+    h('label', {style:'margin-top:8px'}, 'Deliver on'), to, chips, msg,
+    h('button', {className:'btn', style:'width:100%;margin-top:6px', onclick(){
+      if (!text.value.trim()){ msg.textContent = 'Write something first 💗'; return; }
+      if (!to.value || to.value <= today){ msg.textContent = 'Pick a date in the future.'; return; }
+      S.letters.push({id:uid(), title:title.value.trim(), text:text.value, to:to.value, created:today, opened:false});
+      save(); render();
+    }}, '💌 Seal & send to the future'));
+
+  const waiting = S.letters.filter(l => !isDelivered(l)).sort((a, b) => a.to.localeCompare(b.to));
+  const arrived = S.letters.filter(isDelivered).sort((a, b) => b.to.localeCompare(a.to));
+  const ask = (btn, label, fn) => { let armed = false; btn.onclick = () => { if (!armed){ armed = true; btn.textContent = 'Tap again to confirm'; setTimeout(() => { armed = false; btn.textContent = label; }, 4000); } else fn(); }; return btn; };
+  const wait = h('div', {className:'card'}, h('h3', {}, '🔒 On the way (' + waiting.length + ')'),
+    waiting.length ? waiting.map(l => h('div', {className:'row', style:'flex-wrap:wrap'},
+      h('div', {className:'t'}, h('b', {}, '✉️ ' + (l.title || 'Untitled letter')),
+        h('small', {style:'display:block;color:var(--olive)'}, 'Opens ' + longDate(l.to) + ' · in ' + daysUntil(l.to) + ' days · written ' + label(l.created))),
+      h('button', {className:'btn l', style:'padding:5px 10px;font-size:12px', onclick(){ downloadIcs([letterIcs(l)], 'letter-reminder.ics'); }}, '🔔 Calendar'),
+      ask(h('button', {className:'x'}, '✕'), '✕', () => { S.letters = S.letters.filter(x => x.id !== l.id); save(); render(); })))
+      : h('div', {className:'empty'}, 'No letters waiting. Write one above!'),
+    waiting.length ? h('div', {className:'empty', style:'padding:6px 0 0;font-size:12px'}, 'Sealed letters stay hidden until their day.') : null);
+  const got = h('div', {className:'card'}, h('h3', {}, '📬 Delivered (' + arrived.length + ')'),
+    arrived.length ? arrived.map(l => {
+      const open = h('div', {style:'display:none;white-space:pre-wrap;margin-top:8px;padding:10px;border-radius:12px;background:var(--blush)'}, l.text);
+      return h('div', {className:'row', style:'flex-wrap:wrap'},
+        h('div', {className:'t'}, h('b', {}, (l.opened ? '📖 ' : '💌 ') + (l.title || 'Untitled letter')),
+          h('small', {style:'display:block;color:var(--olive)'}, 'Written ' + longDate(l.created) + ' → arrived ' + longDate(l.to))),
+        h('button', {className:'btn ' + (l.opened ? 'l' : ''), style:'padding:5px 12px;font-size:13px', onclick(e){
+          const show = open.style.display === 'none'; open.style.display = show ? 'block' : 'none';
+          e.target.textContent = show ? 'Hide' : 'Read';
+          if (show && !l.opened){ l.opened = true; save(); }
+        }}, l.opened ? 'Read' : 'Open'),
+        ask(h('button', {className:'x'}, '✕'), '✕', () => { S.letters = S.letters.filter(x => x.id !== l.id); save(); render(); }), open);
+    }) : h('div', {className:'empty'}, 'Nothing has arrived yet.'));
+  return h('div', {}, compose, wait, got);
+}
+
+/* ---------- Reminders, alarms, notifications ---------- */
+const REMIND = [['', 'No reminder'], ['0', 'At start time'], ['5', '5 minutes before'], ['10', '10 minutes before'], ['30', '30 minutes before'], ['60', '1 hour before'], ['1440', '1 day before']];
+const remindText = m => m === 0 ? 'now' : m >= 1440 ? '1 day' : m >= 60 ? '1 hour' : m + ' min';
+const FIRED_KEY = 'hazii-fired-v1';
+let fired = {}; try { fired = JSON.parse(localStorage.getItem(FIRED_KEY)) || {}; } catch (e) {}
+let snoozed = [], alarmQ = [], alarmEl = null, ac = null, ringTimer = null;
+const saveFired = () => { try { localStorage.setItem(FIRED_KEY, JSON.stringify(fired)); } catch (e) {} };
+function reminderItems(){
+  const out = [];
+  S.events.forEach(e => {
+    if (e.remind === undefined || e.remind === null || e.remind === '') return;
+    const at = new Date(e.date + 'T' + e.start + ':00').getTime() - e.remind * 60000;
+    out.push({id:'ev:' + e.id + ':' + e.date + ':' + e.start + ':' + e.remind, at, title:'⏰ ' + e.title,
+      body: e.remind ? 'Starts in ' + remindText(e.remind) + ' (' + e.start + ')' : 'Starting now (' + e.start + ')'});
+  });
+  S.letters.forEach(l => {
+    if (l.opened) return;
+    out.push({id:'lt:' + l.id + ':' + l.to, at:new Date(l.to + 'T09:00:00').getTime(), title:'💌 A letter from your past self', body:(l.title || 'Untitled letter') + ' has arrived. Open it in the Diary tab.', letter:true});
+  });
+  return out.concat(snoozed);
+}
+function checkReminders(){
+  const now = Date.now(); let any = false;
+  reminderItems().forEach(it => {
+    if (fired[it.id] || it.at > now) return;
+    fired[it.id] = now; any = true;
+    if (now - it.at < 6 * 3600e3) alarmQ.push(it);        // older ones count as missed: no alarm
+  });
+  snoozed = snoozed.filter(s => !fired[s.id]);
+  if (any){
+    Object.keys(fired).forEach(k => { if (now - fired[k] > 30 * 864e5) delete fired[k]; });
+    saveFired();
+  }
+  showNextAlarm();
+}
+function beep(){
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    [0, 0.25, 0.5].forEach(t => {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.3, ac.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 0.2);
+      o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.22);
+    });
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }, {once:true});
+function stopRing(){ clearInterval(ringTimer); ringTimer = null; }
+function showNextAlarm(){
+  if (alarmEl || !alarmQ.length) return;
+  const it = alarmQ.shift();
+  const done = () => { stopRing(); alarmEl.remove(); alarmEl = null; showNextAlarm(); };
+  alarmEl = h('div', {className:'alarmov'}, h('div', {className:'alarm'},
+    h('div', {className:'bell'}, it.letter ? '💌' : '🔔'), h('h3', {}, it.title), h('p', {}, it.body),
+    h('div', {className:'f'},
+      it.letter ? h('button', {className:'btn', onclick(){ tab = 'diary'; diarySec = 'mail'; done(); render(); }}, 'Open mailbox') : h('button', {className:'btn l', onclick(){
+        snoozed.push({id:it.id + ':s' + Date.now(), at:Date.now() + 5 * 60000, title:it.title, body:it.body}); done();
+      }}, 'Snooze 5 min'),
+      h('button', {className:'btn g', onclick:done}, 'Dismiss'))));
+  document.body.append(alarmEl);
+  if (S.prefs.sound !== false){ beep(); let n = 0; ringTimer = setInterval(() => { if (++n > 25) return stopRing(); beep(); }, 2000); }
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) {}
+  if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible'){
+    const opts = {body:it.body, icon:'icons/icon-192.png', tag:it.id, requireInteraction:true, vibrate:[300, 150, 300]};
+    (navigator.serviceWorker ? navigator.serviceWorker.ready.then(r => r.showNotification(it.title, opts)) : Promise.reject()).catch(() => { try { new Notification(it.title, opts); } catch (e) {} });
+  }
+}
+setInterval(checkReminders, 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
+
+function notifPanel(){
+  const st = h('div', {className:'msg'});
+  const upd = () => {
+    st.textContent = !('Notification' in window) ? 'This browser cannot show notifications. On iPhone, add the app to your Home Screen first (iOS 16.4 or newer).'
+      : Notification.permission === 'granted' ? 'Notifications are on for this device ✓'
+      : Notification.permission === 'denied' ? 'Notifications are blocked. Allow them in your phone or browser settings for this app.'
+      : 'Notifications are off on this device.';
+  };
+  upd();
+  const snd = h('button', {className:'btn l', onclick(){ S.prefs.sound = S.prefs.sound === false; save(); snd.textContent = S.prefs.sound === false ? '🔕 Alarm sound: off' : '🔔 Alarm sound: on'; }}, S.prefs.sound === false ? '🔕 Alarm sound: off' : '🔔 Alarm sound: on');
+  return h('div', {},
+    h('label', {}, 'Reminders ring while the app is open or running in the background. For alerts that are guaranteed even when the app is closed, tap “Add to phone calendar” on an event.'),
+    st,
+    h('div', {className:'f', style:'margin-top:8px;flex-wrap:wrap'},
+      h('button', {className:'btn', onclick: async () => { if ('Notification' in window){ try { await Notification.requestPermission(); } catch (e) {} } upd(); }}, 'Enable notifications'),
+      snd,
+      h('button', {className:'btn g', onclick(){ alarmQ.push({id:'test:' + Date.now(), at:0, title:'🔔 Test alarm', body:'If you can hear this, reminders will ring.'}); closeSheet(); showNextAlarm(); }}, 'Test alarm')));
+}
+
+/* ---------- Add to phone calendar (.ics) ---------- */
+const icsStamp = d => d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00';
+const icsEsc = s => String(s).replace(/([\\;,])/g, '\\$1').replace(/\n/g, '\\n');
+function eventIcs(e){
+  const a = new Date(e.date + 'T' + e.start + ':00'), b = new Date(e.date + 'T' + e.end + ':00');
+  const mins = (e.remind === undefined || e.remind === null || e.remind === '') ? 10 : e.remind;
+  return {uid:e.id + '@hazii-planner', title:e.title, start:a, end:b > a ? b : new Date(a.getTime() + 30 * 60000), mins};
+}
+function letterIcs(l){
+  const a = new Date(l.to + 'T09:00:00');
+  return {uid:'letter-' + l.id + '@hazii-planner', title:'💌 Open your letter from the past (Hazii)', start:a, end:new Date(a.getTime() + 30 * 60000), mins:0};
+}
+function downloadIcs(list, name){
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hazii Planner//EN'];
+  list.forEach(x => lines.push('BEGIN:VEVENT', 'UID:' + x.uid, 'DTSTAMP:' + icsStamp(new Date()), 'DTSTART:' + icsStamp(x.start), 'DTEND:' + icsStamp(x.end),
+    'SUMMARY:' + icsEsc(x.title), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(x.title), 'TRIGGER:' + (x.mins ? '-PT' + x.mins + 'M' : 'PT0S'), 'END:VALARM', 'END:VEVENT'));
+  lines.push('END:VCALENDAR');
+  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], {type:'text/calendar'}));
+  const a = h('a', {href:url, download:name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 /* ---------- backup ---------- */
 function backupParts(){
   const out = h('textarea', {readOnly:true, style:'min-height:90px;font-size:11px', value:JSON.stringify(S)});
@@ -444,7 +629,7 @@ function backupParts(){
     h('label', {style:'margin-top:12px'}, 'Restore (replaces your current data)'), inp,
     h('div', {className:'f', style:'margin-top:8px'}, h('button', {className:'btn', onclick(){
       try { const o = JSON.parse(inp.value); if (!o || !Array.isArray(o.events) || typeof o.days !== 'object') throw 0;
-        S = o; S.timer = S.timer || null; S.prefs = normPrefs(S.prefs); applyTheme(S.prefs.theme); save(); closeSheet(); render(); } catch (e) { msg.textContent = 'Invalid data.'; }
+        S = o; S.timer = S.timer || null; S.letters = o.letters || []; S.prefs = normPrefs(S.prefs); applyTheme(S.prefs.theme); save(); closeSheet(); render(); } catch (e) { msg.textContent = 'Invalid data.'; }
     }}, 'Restore')), msg];
 }
 
@@ -557,10 +742,10 @@ const normDay = d => {
   return x;
 };
 const normPrefs = p => { const x = Object.assign(defaultPrefs(), p || {}); x.plan = Object.assign(defaultPrefs().plan, x.plan || {}); return x; };
-const keyOf = (col, id) => (col === 'days' ? 'd:' : col === 'events' ? 'e:' : 'p:') + id;
+const keyOf = (col, id) => (col === 'days' ? 'd:' : col === 'events' ? 'e:' : col === 'letters' ? 'l:' : 'p:') + id;
 
 function wipeLocal(){
-  S = {events:[], days:{}, timer:null, prefs:defaultPrefs()};
+  S = {events:[], days:{}, letters:[], timer:null, prefs:defaultPrefs()};
   meta = {u:{}, sent:{}, uid:null};
   saveLocal(); saveMeta(); applyTheme(S.prefs.theme);
 }
@@ -590,7 +775,10 @@ function pushDiff(){
   });
   const ids = new Set(S.events.map(e => e.id));
   S.events.forEach(e => { const key = keyOf('events', e.id), hs = hash(stable(e)); if (meta.sent[key] !== hs) send('events', e.id, key, hs, e); });
+  const lids = new Set(S.letters.map(l => l.id));
+  S.letters.forEach(l => { const key = keyOf('letters', l.id), hs = hash(stable(l)); if (meta.sent[key] !== hs) send('letters', l.id, key, hs, l); });
   Object.keys(meta.sent).forEach(key => {
+    if (key[0] === 'l' && meta.sent[key] !== 'del' && !lids.has(key.slice(2))) send('letters', key.slice(2), key, 'del', {deleted:true});
     if (key[0] === 'e' && meta.sent[key] !== 'del' && !ids.has(key.slice(2))) send('events', key.slice(2), key, 'del', {deleted:true});
   });
   const ph = hash(stable(S.prefs)), pk = keyOf('prefs', 'main');
@@ -608,6 +796,10 @@ function applyRemote(col, id, data){
   } else if (col === 'days'){
     const day = normDay(clean(data)); delete day.updatedAt;
     S.days[id] = day; meta.sent[key] = hash(stable(day));
+  } else if (col === 'letters'){
+    if (data.deleted){ S.letters = S.letters.filter(l => l.id !== id); meta.sent[key] = 'del'; }
+    else { const l = clean(data); delete l.updatedAt; delete l.deleted; l.id = id;
+      const i = S.letters.findIndex(x => x.id === id); if (i >= 0) S.letters[i] = l; else S.letters.push(l); meta.sent[key] = hash(stable(l)); }
   } else if (data.deleted){
     S.events = S.events.filter(e => e.id !== id); meta.sent[key] = 'del';
   } else {
@@ -630,7 +822,7 @@ document.addEventListener('focusout', () => setTimeout(() => {
 }, 150));
 
 function startListeners(){
-  const cols = ['days', 'events', 'prefs'], first = {};
+  const cols = ['days', 'events', 'letters', 'prefs'], first = {};
   cols.forEach(col => unsubs.push(backend.listen(col, changes => {
     let changed = false;
     changes.forEach(c => { if (applyRemote(col, c.id, c.data)) changed = true; });
@@ -736,6 +928,7 @@ function syncPanel(){
 function settings(){
   sheet(h('h3', {}, 'Settings'),
     h('label', {style:'font-weight:600;color:var(--forest);font-size:13px'}, '👤 Account & sync'), syncPanel(),
+    h('label', {style:'font-weight:600;color:var(--forest);font-size:13px;margin-top:18px'}, '🔔 Notifications & alarms'), notifPanel(),
     h('label', {style:'font-weight:600;color:var(--forest);font-size:13px;margin-top:18px'}, '🎨 Appearance'), themePanel(),
     ...backupParts());
 }
