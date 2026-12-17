@@ -36,3 +36,9 @@ Data is still saved on the device first, so the app keeps working offline and sy
 - `index.html` – the whole app
 - `manifest.webmanifest`, `sw.js`, `icons/` – make it installable and usable offline
 - `firebase-config.js` – your sync settings
+
+## Accounts, themes and Gym
+
+- **Accounts:** open ⚙ Settings → create an account (email + password, optional name). Each account has its own private data, synced across devices. Signing out clears the data from that device only.
+- **Themes:** ⚙ Settings → Appearance. Matcha Strawberry, Lavender Milk, Ocean Breeze, Peach Sunset, Cocoa Café, Midnight Berry. Your choice is saved to your account.
+- **Gym tab:** weekly workout plan and exercise log, steps, cardio minutes, meals (kcal and protein), daily goals and a 7-day chart. Steps are typed in manually; a web app cannot read the phone pedometer.
