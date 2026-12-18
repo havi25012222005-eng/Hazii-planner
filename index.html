@@ -124,6 +124,20 @@ select{font:inherit}
 .alarm h3{margin:10px 0 4px;color:var(--forest)}
 .alarm p{margin:0 0 16px;color:var(--ink)}
 @keyframes ring{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
+.water{grid-column:1/-1}
+.cups{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;margin-top:6px}
+.cup{background:none;padding:2px 0;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.cup svg{width:100%;max-width:52px;height:auto;display:block}
+.cup .glass{fill:var(--card);stroke:var(--olive);stroke-width:1.4;transition:fill .25s,stroke .25s}
+.cup .wave,.cup .shine{fill:none;stroke:var(--olive);stroke-width:1.2;stroke-linecap:round;transition:stroke .25s}
+.cup.on .glass{fill:var(--rose);stroke:var(--rose)}
+.cup.on .wave,.cup.on .shine{stroke:var(--on);opacity:.85}
+.cup b{font-size:11px;color:var(--forest);font-weight:600;margin-top:2px;white-space:nowrap}
+.cup small{font-size:10px;color:var(--olive);white-space:nowrap}
+.cup.on b{color:var(--rose)}
+.cup:active svg{transform:scale(.94)}
+.wtot{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--olive)}
+.wtot b{color:var(--rose);font-size:16px}
 /* ---------- laptop / wide screens ---------- */
 @media (min-width:900px){
   #app{max-width:1400px;padding:28px 36px 48px 124px}
@@ -357,6 +371,21 @@ function eventSheet(ev){
 }
 
 /* ---------- 2. Daily to-do ---------- */
+function waterCard(d){
+  const w = waterOf(d), cnt = w.filter(Boolean).length, ml = w.reduce((a, v, i) => a + (v ? waterMl(i) : 0), 0), total = WATER.reduce((a, _, i) => a + waterMl(i), 0);
+  const glass = () => { const n = 'http://www.w3.org/2000/svg', e = (t, a) => { const x = document.createElementNS(n, t); for (const k in a) x.setAttribute(k, a[k]); return x; };
+    const v = e('svg', {viewBox:'0 0 44 58'});
+    v.append(e('path', {class:'glass', d:'M5 4 L39 4 L35.5 51 Q35.2 54.5 31.7 54.5 L12.3 54.5 Q8.8 54.5 8.5 51 Z'}),
+      e('path', {class:'wave', d:'M9 26 C14 21 18 21 22 25 C26 29 31 29 36 24'}), e('path', {class:'shine', d:'M10 9 L11.5 40'}));
+    return v; };
+  return h('div', {className:'card water'}, h('h3', {}, '🥛 Water'),
+    h('div', {className:'wtot'}, h('span', {}, cnt + ' / 8 glasses'), h('span', {}, h('b', {}, fmtN(ml)), ' / ' + fmtN(total) + ' ml')),
+    h('div', {className:'cups'}, WATER.map(([time, amt], i) => h('button', {className:'cup' + (w[i] ? ' on' : ''), 'aria-pressed':String(!!w[i]), title:'Glass ' + (i + 1), onclick(e){
+      w[i] = w[i] ? 0 : 1; save();
+      const b = e.currentTarget; b.classList.toggle('on', !!w[i]); b.setAttribute('aria-pressed', String(!!w[i]));
+      render();
+    }}, glass(), h('b', {}, time), h('small', {}, amt + (amt.includes('-') ? '' : ' ml'))))));
+}
 function todoView(){
   const d = dayOf(sel), done = d.todos.filter(t => t.done).length, pct = d.todos.length ? Math.round(done / d.todos.length * 100) : 0;
   const input = h('input', {type:'text', id:'newtodo', placeholder:'Add a task...'});
@@ -365,6 +394,7 @@ function todoView(){
   const open = d.todos.filter(t => !t.done);
   return h('div', {className:'page'},
     dateBar(),
+    waterCard(d),
     h('div', {className:'card'},
       h('h3', {}, 'Done ' + done + '/' + d.todos.length + (d.todos.length && done === d.todos.length ? ' 🎉' : '')),
       h('div', {className:'prog'}, h('i', {style:'width:' + pct + '%'})),
@@ -638,6 +668,9 @@ const CARDIO = {walk:'🚶 Walking', run:'🏃 Running', bike:'🚴 Cycling', sw
 const MEALS = ['Breakfast','Lunch','Dinner','Snack'];
 const WEEK = [1,2,3,4,5,6,0];                                   // Monday first
 let gymMetric = 'steps';
+const WATER = [['Wake','250'], ['9:00','250'], ['11:30','300'], ['13:30','250'], ['15:30','300'], ['17:30','300'], ['19:00','150'], ['21:00','100-150']];
+const waterMl = i => parseInt(WATER[i][1], 10) || 0;
+const waterOf = d => d.water || (d.water = [0, 0, 0, 0, 0, 0, 0, 0]);
 const fmtN = n => Number(n || 0).toLocaleString('en-US');
 const gymOf = k => { const d = dayOf(k); return d.gym || (d.gym = {steps:0, cardio:[], exercises:[], workoutDone:false, meals:[]}); };
 const metricVal = (k, m) => {
@@ -735,7 +768,7 @@ const stable = o => Array.isArray(o) ? '[' + o.map(stable).join(',') + ']'
 const hash = s => { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0; return String(x); };
 const clean = o => JSON.parse(JSON.stringify(o));
 const emptyGym = g => !g || (!g.steps && !g.cardio.length && !g.exercises.length && !g.workoutDone && !g.meals.length);
-const emptyDay = d => !d.todos.length && !d.study.length && !d.diary && !d.happy && !d.mood && d.goal === 120 && emptyGym(d.gym);
+const emptyDay = d => !(d.water && d.water.some(Boolean)) && !d.todos.length && !d.study.length && !d.diary && !d.happy && !d.mood && d.goal === 120 && emptyGym(d.gym);
 const normDay = d => {
   const x = Object.assign({todos:[], study:[], goal:120, mood:0, diary:'', happy:''}, d);
   if (x.gym) x.gym = Object.assign({steps:0, cardio:[], exercises:[], workoutDone:false, meals:[]}, x.gym);

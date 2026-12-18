@@ -1,6 +1,6 @@
 // Hazii Planner service worker: lets the app open instantly and work offline.
 // Network first (so updates show up), falling back to the cached copy.
-const CACHE = 'hazii-planner-v3';
+const CACHE = 'hazii-planner-v4';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'firebase-config.js', 'frame.jpg', 'collage.jpg',
   'icons/cal.png', 'icons/todo.png', 'icons/study.png', 'icons/gym.png', 'icons/diary.png', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

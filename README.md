@@ -48,3 +48,7 @@ Data is still saved on the device first, so the app keeps working offline and sy
 - **Diary tab → Letters:** write a letter to your future self and pick a delivery date (e.g. end of next year). It stays sealed until that day, then you can open it. Letters sync with your account.
 - **Reminders:** every event can ring at its start or 5 min to 1 day before. An alarm screen with sound and vibration appears (Snooze 5 min or Dismiss). Settings → Notifications & alarms lets you allow notifications, mute the sound and test the alarm.
 - **Add to phone calendar:** event and letter dates can be exported as .ics with a built-in alert, so your phone rings even when the app is closed.
+
+## Water tracker
+
+To-do tab → 💧 row of 8 glasses with the suggested time and amount under each. Tap a glass to fill it with the theme's pink; tap again to undo. Saved per day and synced.
