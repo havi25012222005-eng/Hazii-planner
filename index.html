@@ -37,7 +37,7 @@ button{cursor:pointer;border:0;background:none}
 .bar{margin:0 0 6px}
 .calwrap{position:relative;border-radius:22px;padding:10px 8px 12px;overflow:hidden}
 .calwrap::before{content:"";position:absolute;inset:0;background:linear-gradient(145deg,var(--blush),var(--sage));opacity:.75;z-index:0}
-body.scrap .calwrap::before{background:url(frame.jpg) left top/cover no-repeat;opacity:.5}
+body.hasframe .calwrap::before{background:var(--frameimg) left top/cover no-repeat;opacity:.5}
 .calwrap>*{position:relative;z-index:1}
 .cell{min-height:78px;border-radius:10px;padding:3px 2px;text-align:center;background:var(--glass);border:1.5px solid transparent;overflow:hidden;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
 .cell .n{align-self:center;flex:none;display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;border-radius:50%;font-size:13px;margin-bottom:2px}
@@ -146,7 +146,7 @@ select{font:inherit}
   .cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
   .cols .side{position:sticky;top:24px;margin-top:0}
   .calwrap{padding:6.5% 7% 4.5% 6%}
-  body.scrap .calwrap::before{background-size:100% 100%;opacity:.55}
+  body.hasframe .calwrap::before{background-size:cover;opacity:.55}
   .banner{aspect-ratio:3/4}
   .page{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;align-items:start}
   .page .dbar{grid-column:1/-1;max-width:520px;margin:6px auto 4px;width:100%}
@@ -198,9 +198,9 @@ const fgFor = bg => {
 const mk = (c, extra) => Object.assign({card:'#ffffff', glass:'rgba(255,255,255,.78)', selbg:rgba(c[2], .95), on:'#ffffff'},
   {rose:c[0], pink:c[1], blush:c[2], forest:c[3], olive:c[4], sage:c[5], cream:c[6], paper:c[7], ink:c[8]}, extra || {});
 const THEMES = {
-  matcha:   {name:'Matcha Strawberry', emoji:'🍓', scrap:true,  quote:'', v:mk(['#C66F80','#F4C7D0','#FCEBF1','#4A6644','#9FAA74','#D7DAB3','#ECE3D2','#FDFBF6','#3b3a30'])},
+  matcha:   {name:'Matcha Strawberry', emoji:'🍓', frame:'frame.jpg', collage:'collage.jpg', quote:'', v:mk(['#C66F80','#F4C7D0','#FCEBF1','#4A6644','#9FAA74','#D7DAB3','#ECE3D2','#FDFBF6','#3b3a30'])},
   lavender: {name:'Lavender Milk',     emoji:'🪻', quote:'Slow down. You are doing great.', v:mk(['#9A72C9','#E6D8F6','#F5EEFC','#55437F','#B2A2D6','#DDD3EF','#ECE5F5','#FBF9FE','#2f2a3d'])},
-  ocean:    {name:'Ocean Breeze',      emoji:'🌊', quote:'One wave at a time.', v:mk(['#3A8FB7','#BFE3F0','#E8F5FA','#1F5F7A','#7DB5C9','#CFE7EE','#DCEBF0','#F6FBFD','#20343c'])},
+  ocean:    {name:'Ocean Breeze',      emoji:'🌊', frame:'ocean-frame.jpg', collage:'ocean-collage.jpg', quote:'One wave at a time.', v:mk(['#3A8FB7','#BFE3F0','#E8F5FA','#1F5F7A','#7DB5C9','#CFE7EE','#DCEBF0','#F6FBFD','#20343c'])},
   peach:    {name:'Peach Sunset',      emoji:'🍑', quote:'Golden hour is a state of mind.', v:mk(['#E8845C','#FFD3BC','#FFF0E6','#9A4A2E','#E9A26E','#FBE0C3','#F6E4D2','#FFFAF5','#40291f'])},
   cocoa:    {name:'Cocoa Café',        emoji:'☕', quote:'Coffee first, plans second.', v:mk(['#A6704E','#E8CFBA','#F6EBE1','#5B3A29','#B8946F','#E2D2BD','#EADFD0','#FBF7F1','#3a2c24'])},
   night:    {name:'Midnight Berry',    emoji:'🌙', dark:true, quote:'Rest well. Shine tomorrow.',
@@ -210,7 +210,8 @@ function applyTheme(id){
   const t = THEMES[id] || THEMES.matcha, r = document.documentElement;
   Object.keys(t.v).forEach(k => r.style.setProperty('--' + k, t.v[k]));
   r.style.colorScheme = t.dark ? 'dark' : 'light';
-  document.body.classList.toggle('scrap', !!t.scrap);
+  document.body.classList.toggle('hasframe', !!t.frame);
+  if (t.frame) r.style.setProperty('--frameimg', 'url(' + t.frame + ')');
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.v.paper);
   COLORS.length = 0;
   [t.v.rose, t.v.pink, t.v.blush, t.v.forest, t.v.olive, t.v.sage, t.v.cream].forEach(bg => COLORS.push({bg, fg: fgFor(bg)}));
@@ -223,7 +224,7 @@ function brandName(){
 }
 function bannerEl(){
   const t = THEMES[S.prefs.theme] || THEMES.matcha;
-  if (t.scrap) return h('img', {className:'collage', src:'collage.jpg', alt:''});
+  if (t.collage) return h('img', {className:'collage', src:t.collage, alt:''});
   return h('div', {className:'banner'}, h('div', {className:'em'}, t.emoji), h('div', {className:'q'}, t.quote));
 }
 function themePanel(){
